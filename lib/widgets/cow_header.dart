@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-
+import 'package:google_fonts/google_fonts.dart';
 import '../utils/constants.dart';
 
 class CowHeader extends StatelessWidget implements PreferredSizeWidget {
@@ -21,52 +21,56 @@ class CowHeader extends StatelessWidget implements PreferredSizeWidget {
       automaticallyImplyLeading: false,
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.white,
-      elevation: 2,
-      shadowColor: Colors.black12,
+      elevation: 0.5,
+      shadowColor: Colors.black.withValues(alpha: 0.1),
       titleSpacing: 16,
-
       title: Row(
         children: [
-          /// Swisscows Logo
+          /// Swisscows Brand Logo
           SvgPicture.asset(
-            '../assets/icons/swisscows.svg',
-            width: 30,
-            height: 30,
+            'assets/icons/swisscows.svg',
+            width: 28,
+            height: 28,
             colorFilter: const ColorFilter.mode(
               AppColors.primary,
               BlendMode.srcIn,
             ),
+            errorBuilder: (context, error, stackTrace) => const Icon(
+              Icons.pets,
+              size: 26,
+              color: AppColors.primary,
+            ),
           ),
 
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
 
-          /// Divider
+          /// Divider line
           Container(
             width: 2,
-            height: 30,
-            color: Colors.grey.shade300,
+            height: 26,
+            color: AppColors.borderMedium,
           ),
 
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
 
-          /// Logo Text
+          /// Logo Text with Electrolize Font
           RichText(
-            text: const TextSpan(
+            text: TextSpan(
               children: [
                 TextSpan(
-                  text: "Cow",
-                  style: TextStyle(
+                  text: 'Cow',
+                  style: GoogleFonts.electrolize(
                     color: AppColors.primary,
-                    fontSize: 24,
+                    fontSize: 22,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 0.5,
                   ),
                 ),
                 TextSpan(
-                  text: "Guard",
-                  style: TextStyle(
-                    color: Colors.grey,
-                    fontSize: 24,
+                  text: 'Guard',
+                  style: GoogleFonts.electrolize(
+                    color: AppColors.textMuted,
+                    fontSize: 22,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 0.5,
                   ),
@@ -76,44 +80,45 @@ class CowHeader extends StatelessWidget implements PreferredSizeWidget {
           ),
         ],
       ),
-
       actions: [
-        /// Notification Button
+        /// Notification Icon Button with Dynamic Badge
         Padding(
-          padding: const EdgeInsets.only(right: 8),
+          padding: const EdgeInsets.only(right: 6),
           child: Stack(
+            clipBehavior: Clip.none,
             children: [
               Container(
-                width: 42,
-                height: 42,
-                margin: const EdgeInsets.only(top: 8),
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   color: Colors.grey.shade100,
                   shape: BoxShape.circle,
                 ),
                 child: IconButton(
                   icon: const Icon(
-                    Icons.notifications_none,
-                    color: Colors.black87,
+                    Icons.notifications_none_rounded,
+                    color: AppColors.textDark,
+                    size: 22,
                   ),
                   onPressed: onNotificationTap,
+                  tooltip: 'Alerts',
                 ),
               ),
-
               if (alertCount > 0)
                 Positioned(
-                  top: 10,
+                  top: 2,
                   right: 2,
                   child: Container(
-                    width: 18,
-                    height: 18,
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
                     alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: Colors.red,
-                      shape: BoxShape.circle,
+                    decoration: BoxDecoration(
+                      color: AppColors.danger,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white, width: 1.5),
                     ),
                     child: Text(
-                      alertCount > 9 ? "9+" : "$alertCount",
+                      alertCount > 9 ? '9+' : '$alertCount',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 9,
@@ -126,37 +131,37 @@ class CowHeader extends StatelessWidget implements PreferredSizeWidget {
           ),
         ),
 
-        /// Profile Button
+        /// Profile Circle Button
         Padding(
-          padding: const EdgeInsets.only(right: 16),
-          child: GestureDetector(
+          padding: const EdgeInsets.only(right: 14),
+          child: InkWell(
             onTap: onProfileTap,
+            borderRadius: BorderRadius.circular(20),
             child: Container(
-              width: 42,
-              height: 42,
-              margin: const EdgeInsets.symmetric(vertical: 8),
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
-                color: Colors.green.shade50,
+                color: AppColors.primaryBg,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: Colors.green.shade200,
+                  color: AppColors.primaryBorder,
+                  width: 1.5,
                 ),
               ),
               child: const Icon(
                 Icons.account_circle,
                 color: AppColors.primary,
-                size: 30,
+                size: 26,
               ),
             ),
           ),
         ),
       ],
-
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
         child: Container(
           height: 1,
-          color: Colors.grey.shade200,
+          color: AppColors.border,
         ),
       ),
     );

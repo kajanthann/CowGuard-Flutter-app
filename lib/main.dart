@@ -1,11 +1,22 @@
 import 'package:flutter/material.dart';
-import 'services/auth_service.dart';
-import 'screens/login_screen.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+import 'providers/app_provider.dart';
 import 'screens/home_screen.dart';
+import 'screens/login_screen.dart';
+import 'services/auth_service.dart';
 import 'utils/constants.dart';
 
 void main() {
-  runApp(const CowGuardApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AppProvider()),
+      ],
+      child: const CowGuardApp(),
+    ),
+  );
 }
 
 class CowGuardApp extends StatelessWidget {
@@ -17,13 +28,19 @@ class CowGuardApp extends StatelessWidget {
       title: 'CowGuard',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        primaryColor: AppColors.primary,
-        colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary),
-        scaffoldBackgroundColor: AppColors.background,
         useMaterial3: true,
+        primaryColor: AppColors.primary,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: AppColors.primary,
+          primary: AppColors.primary,
+          surface: AppColors.background,
+        ),
+        scaffoldBackgroundColor: AppColors.background,
+        textTheme: GoogleFonts.robotoTextTheme(Theme.of(context).textTheme),
         appBarTheme: const AppBarTheme(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
+          backgroundColor: Colors.white,
+          foregroundColor: AppColors.textDark,
+          elevation: 0,
         ),
       ),
       home: const _AuthGate(),
@@ -31,7 +48,7 @@ class CowGuardApp extends StatelessWidget {
   }
 }
 
-/// Checks if a token already exists so returning users skip the login screen.
+/// Checks if an authentication token exists to route to Home or Login
 class _AuthGate extends StatefulWidget {
   const _AuthGate();
 
@@ -40,17 +57,17 @@ class _AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<_AuthGate> {
-  final _authService = AuthService();
+  final AuthService _authService = AuthService();
   bool _checking = true;
   bool _loggedIn = false;
 
   @override
   void initState() {
     super.initState();
-    _check();
+    _checkAuth();
   }
 
-  Future<void> _check() async {
+  Future<void> _checkAuth() async {
     final loggedIn = await _authService.isLoggedIn();
     if (!mounted) return;
     setState(() {
@@ -62,8 +79,12 @@ class _AuthGateState extends State<_AuthGate> {
   @override
   Widget build(BuildContext context) {
     if (_checking) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+      );
     }
-    return _loggedIn ? const LoginScreen() : const HomeScreen();
+    return _loggedIn ? const HomeScreen() : const LoginScreen();
   }
 }

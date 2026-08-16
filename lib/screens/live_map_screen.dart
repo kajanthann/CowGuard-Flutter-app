@@ -1,132 +1,384 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
-import '../models/cow.dart';
-import '../services/firebase_service.dart';
+import 'package:provider/provider.dart';
+import '../providers/app_provider.dart';
 import '../utils/constants.dart';
+import '../widgets/farm_map_view.dart';
 
-class LiveMapScreen extends StatefulWidget {
+class LiveMapScreen extends StatelessWidget {
   const LiveMapScreen({super.key});
 
   @override
-  State<LiveMapScreen> createState() => _LiveMapScreenState();
-}
-
-class _LiveMapScreenState extends State<LiveMapScreen> {
-  final _service = FirebaseService();
-  List<Cow> _cows = [];
-  bool _loading = true;
-
-  // TODO: replace with your actual farm geofence polygon points
-  final List<LatLng> _geofence = const [
-    LatLng(6.9290, 79.8590),
-    LatLng(6.9290, 79.8635),
-    LatLng(6.9250, 79.8635),
-    LatLng(6.9250, 79.8590),
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _loadCows();
-  }
-
-  Future<void> _loadCows() async {
-    final cows = await _service.fetchCows();
-    if (!mounted) return;
-    setState(() {
-      _cows = cows;
-      _loading = false;
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    return Consumer<AppProvider>(
+      builder: (context, provider, child) {
+        if (provider.isLoading && provider.cows.isEmpty) {
+          return const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          );
+        }
 
-    final center = _cows.isNotEmpty
-        ? LatLng(_cows.first.latitude, _cows.first.longitude)
-        : const LatLng(AppConstants.defaultGeofenceLat, AppConstants.defaultGeofenceLng);
+        final outsideCows = provider.outsideCows;
+        final lowBatteryCows = provider.lowBatteryCows;
 
-    return Stack(
-      children: [
-        FlutterMap(
-          options: MapOptions(
-            initialCenter: center,
-            initialZoom: 16,
-          ),
-          children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.example.cowguard_app',
-            ),
-            PolygonLayer(
-              polygons: [
-                Polygon(
-                  points: _geofence,
-                  color: AppColors.primary.withOpacity(0.15),
-                  borderColor: AppColors.primary,
-                  borderStrokeWidth: 2,
-                ),
-              ],
-            ),
-            MarkerLayer(
-              markers: _cows.map((cow) {
-                return Marker(
-                  point: LatLng(cow.latitude, cow.longitude),
-                  width: 44,
-                  height: 44,
-                  child: Column(
+        return RefreshIndicator(
+          color: AppColors.primary,
+          onRefresh: () => provider.fetchData(),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                /// Header Row with Title & Outside Badge
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Icon(
-                        Icons.location_on,
-                        color: cow.isInsideGeofence
-                            ? AppColors.primary
-                            : AppColors.danger,
-                        size: 34,
+                      const Text(
+                        'Live Map',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      if (outsideCows.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.dangerBg,
+                            border: Border.all(color: AppColors.dangerBorder),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '${outsideCows.length} cow${outsideCows.length > 1 ? 's' : ''} outside',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.danger,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+
+                /// Map Container (Bounded by default, toggleable to Full)
+                Container(
+                  height: 320,
+                  margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.border),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.04),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
                       ),
                     ],
                   ),
-                );
-              }).toList(),
-            ),
-          ],
-        ),
-        Positioned(
-          top: 12,
-          left: 12,
-          right: 12,
-          child: Card(
-            elevation: 3,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _legendDot(AppColors.primary, 'Inside'),
-                  _legendDot(AppColors.danger, 'Outside'),
-                  Text('${_cows.length} cows tracked',
-                      style: const TextStyle(fontSize: 12, color: AppColors.textLight)),
-                ],
+                  clipBehavior: Clip.antiAlias,
+                  child: FarmMapView(
+                    mode: MapDisplayMode.all,
+                    cows: provider.enrichedCows,
+                    boundary: provider.boundary,
+                    showControls: true,
+                    interactive: true,
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                /// 3-Column Boundary Stats (Points, Inside, Outside)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _statCard(
+                          title: 'Points',
+                          value: '${provider.boundary.length}',
+                          valueColor: AppColors.textDark,
+                          bgColor: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _statCard(
+                          title: 'Inside',
+                          value: '${provider.insideCount}',
+                          valueColor: AppColors.primaryDark,
+                          bgColor: AppColors.primaryBg,
+                          borderColor: AppColors.primaryBorder,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _statCard(
+                          title: 'Outside',
+                          value: '${provider.outsideCount}',
+                          valueColor: provider.outsideCount > 0 ? AppColors.danger : AppColors.textMuted,
+                          bgColor: provider.outsideCount > 0 ? AppColors.dangerBg : Colors.white,
+                          borderColor: provider.outsideCount > 0 ? AppColors.dangerBorder : AppColors.border,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 10),
+
+                /// Estimated Boundary Area Card
+                /// Estimated Boundary Area Card
+Container(
+  margin: const EdgeInsets.symmetric(horizontal: 14),
+  padding: const EdgeInsets.all(14),
+  decoration: BoxDecoration(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(12),
+    border: Border.all(color: AppColors.border),
+  ),
+  child: Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      const Row(
+        children: [
+          Icon(
+            Icons.landscape_outlined,
+            color: AppColors.primary,
+            size: 24,
+          ),
+          SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Estimated Boundary Area',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textDark,
+                ),
               ),
+              SizedBox(height: 2),
+              Text(
+                'Total monitored area',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(
+            '${provider.areaAcres.toStringAsFixed(2)} acres',
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: AppColors.primaryDark,
             ),
           ),
-        ),
-      ],
+          Text(
+            '${provider.areaM2.round()} m²',
+            style: const TextStyle(
+              fontSize: 11,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ],
+      ),
+    ],
+  ),
+),
+
+                const SizedBox(height: 10),
+
+                /// Livestock Summary Card
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 14),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.primaryBorder),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Row(
+                        children: [
+                          Text('🐄', style: TextStyle(fontSize: 24)),
+                          SizedBox(width: 10),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Livestock Tracked',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textDark,
+                                ),
+                              ),
+                              Text(
+                                'Live geofence monitoring',
+                                style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      Text(
+                        '${provider.totalCows}',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 10),
+
+                /// Outside Alert Card
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 14),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: outsideCows.isNotEmpty ? AppColors.dangerBg : AppColors.primaryBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: outsideCows.isNotEmpty ? AppColors.dangerBorder : AppColors.primaryBorder,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        outsideCows.isNotEmpty ? Icons.warning_amber_rounded : Icons.check_circle_outline,
+                        color: outsideCows.isNotEmpty ? AppColors.danger : AppColors.primary,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              outsideCows.isNotEmpty
+                                  ? '${outsideCows.length} Cow(s) Outside Fence'
+                                  : 'All Cows Inside Boundary',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: outsideCows.isNotEmpty ? AppColors.danger : AppColors.primaryDark,
+                              ),
+                            ),
+                            if (outsideCows.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  outsideCows.map((c) => c.name).join(', '),
+                                  style: const TextStyle(fontSize: 11, color: AppColors.danger),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                /// Low Battery Alert Card (if any)
+                if (lowBatteryCows.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 14),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.warningBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.warningBorder),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.battery_alert_rounded, color: AppColors.warning, size: 22),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${lowBatteryCows.length} Low Battery Alert',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.warning,
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  lowBatteryCows.map((c) => '${c.name} (${c.battery}%)').join(', '),
+                                  style: const TextStyle(fontSize: 11, color: AppColors.warning),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
-  Widget _legendDot(Color color, String label) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.circle, size: 10, color: color),
-        const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 12)),
-      ],
+  Widget _statCard({
+    required String title,
+    required String value,
+    required Color valueColor,
+    required Color bgColor,
+    Color borderColor = AppColors.border,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: valueColor,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+          ),
+        ],
+      ),
     );
   }
 }

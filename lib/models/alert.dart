@@ -1,74 +1,68 @@
-enum AlertType {
-  boundaryViolation,
-  lowBattery,
-  gpsLoss,
-  noMovement,
-  abnormalSpeed,
-}
-
-enum AlertSeverity { info, warning, critical }
+import 'cow.dart';
 
 class AlertItem {
   final String id;
   final String cowId;
   final String cowName;
-  final AlertType type;
-  final AlertSeverity severity;
-  final String message;
-  final DateTime timestamp;
-  final bool resolved;
+  final Cow cow;
+  final List<String> messages;
+  final String severity; // "critical" | "warning"
 
-  AlertItem({
+  const AlertItem({
     required this.id,
     required this.cowId,
     required this.cowName,
-    required this.type,
+    required this.cow,
+    required this.messages,
     required this.severity,
-    required this.message,
-    required this.timestamp,
-    this.resolved = false,
   });
 
-  factory AlertItem.fromJson(Map<String, dynamic> json) {
-    return AlertItem(
-      id: json['id']?.toString() ?? '',
-      cowId: json['cowId']?.toString() ?? '',
-      cowName: json['cowName'] ?? 'Unknown',
-      type: _typeFromString(json['type']),
-      severity: _severityFromString(json['severity']),
-      message: json['message'] ?? '',
-      timestamp: json['timestamp'] != null
-          ? DateTime.parse(json['timestamp'])
-          : DateTime.now(),
-      resolved: json['resolved'] ?? false,
-    );
-  }
+  bool get isCritical => severity == 'critical';
 
-  static AlertType _typeFromString(String? s) {
-    switch (s) {
-      case 'boundaryViolation':
-        return AlertType.boundaryViolation;
-      case 'lowBattery':
-        return AlertType.lowBattery;
-      case 'gpsLoss':
-        return AlertType.gpsLoss;
-      case 'noMovement':
-        return AlertType.noMovement;
-      case 'abnormalSpeed':
-        return AlertType.abnormalSpeed;
-      default:
-        return AlertType.gpsLoss;
-    }
-  }
+  static List<AlertItem> generateFromCows(List<Cow> cows) {
+    final List<AlertItem> alerts = [];
 
-  static AlertSeverity _severityFromString(String? s) {
-    switch (s) {
-      case 'critical':
-        return AlertSeverity.critical;
-      case 'warning':
-        return AlertSeverity.warning;
-      default:
-        return AlertSeverity.info;
+    for (final cow in cows) {
+      final List<String> messages = [];
+      String severity = 'warning';
+
+      if (!cow.inside) {
+        messages.add('Cow has left the farm boundary');
+        severity = 'critical';
+      }
+
+      if (cow.battery < 20) {
+        messages.add('Battery dropped to ${cow.battery}%');
+      }
+
+      if (cow.status == 'Offline') {
+        messages.add('Device disconnected from network');
+        severity = 'critical';
+      }
+
+      if (cow.lat == 0 || cow.lng == 0) {
+        messages.add('GPS signal not detected');
+      }
+
+      if (cow.speed > 60) {
+        messages.add('Unusual high speed detected');
+        severity = 'critical';
+      }
+
+      if (messages.isNotEmpty) {
+        alerts.add(
+          AlertItem(
+            id: cow.cowId,
+            cowId: cow.cowId,
+            cowName: cow.name,
+            cow: cow,
+            messages: messages,
+            severity: severity,
+          ),
+        );
+      }
     }
+
+    return alerts;
   }
 }

@@ -1,112 +1,160 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
-import '../models/device.dart';
-import '../services/firebase_service.dart';
+import 'package:provider/provider.dart';
+import '../providers/app_provider.dart';
 import '../utils/constants.dart';
+import '../widgets/device_card.dart';
 
-class DevicesScreen extends StatefulWidget {
+class DevicesScreen extends StatelessWidget {
   const DevicesScreen({super.key});
 
   @override
-  State<DevicesScreen> createState() => _DevicesScreenState();
-}
-
-class _DevicesScreenState extends State<DevicesScreen> {
-  final _service = FirebaseService();
-  List<Device> _devices = [];
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final devices = await _service.fetchDevices();
-    if (!mounted) return;
-    setState(() {
-      _devices = devices;
-      _loading = false;
-    });
-  }
-
-  Color _statusColor(DeviceStatus status) {
-    switch (status) {
-      case DeviceStatus.online:
-        return AppColors.primary;
-      case DeviceStatus.lowBattery:
-        return AppColors.warning;
-      case DeviceStatus.offline:
-        return AppColors.danger;
-    }
-  }
-
-  String _statusLabel(DeviceStatus status) {
-    switch (status) {
-      case DeviceStatus.online:
-        return 'Online';
-      case DeviceStatus.lowBattery:
-        return 'Low Battery';
-      case DeviceStatus.offline:
-        return 'Offline';
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_devices.isEmpty) {
-      return const Center(child: Text('No devices registered yet'));
-    }
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-        itemCount: _devices.length,
-        itemBuilder: (context, i) {
-          final device = _devices[i];
-          final color = _statusColor(device.status);
-          return Card(
-            margin: const EdgeInsets.symmetric(vertical: 6),
-            elevation: 1.5,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            child: ListTile(
-              leading: CircleAvatar(
-                backgroundColor: color.withOpacity(0.15),
-                child: Icon(Icons.sensors, color: color),
+    return Consumer<AppProvider>(
+      builder: (context, provider, child) {
+        if (provider.isLoading && provider.cows.isEmpty) {
+          return const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          );
+        }
+
+        final devices = provider.devices;
+        final int onlineCount = devices.where((d) => d.lora).length;
+        final int offlineCount = devices.where((d) => !d.lora).length;
+        final int lowBatteryCount = devices.where((d) => d.battery <= AppConstants.lowBatteryThreshold).length;
+
+        return RefreshIndicator(
+          color: AppColors.primary,
+          onRefresh: () => provider.fetchData(),
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              /// Header matching Devices.jsx
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Device Management',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      Text(
+                        'Manage LoRa GPS tracking devices',
+                        style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              title: Text(device.deviceCode,
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text(
-                'Last seen: ${DateFormat('MMM d, HH:mm').format(device.lastSeen)}',
-                style: const TextStyle(fontSize: 12),
+
+              /// 4 Summary Metric Cards Grid (Total, Online, Offline, Low Battery)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _summaryCard('Total', '${devices.length}', AppColors.textDark),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _summaryCard('Online', '$onlineCount', AppColors.primary),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _summaryCard('Offline', '$offlineCount', AppColors.danger),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _summaryCard('Low Battery', '$lowBatteryCount', AppColors.warning),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              trailing: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: color.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      _statusLabel(device.status),
-                      style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w600),
+
+              /// Device Cards List
+              if (devices.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.sensors_off_rounded, size: 48, color: AppColors.textLight),
+                        SizedBox(height: 12),
+                        Text(
+                          'No devices registered yet',
+                          style: TextStyle(fontSize: 15, color: AppColors.textMuted),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text('${device.batteryLevel.toInt()}% batt',
-                      style: const TextStyle(fontSize: 11, color: AppColors.textLight)),
-                ],
-              ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.only(bottom: 20, top: 6),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        return DeviceCard(device: devices[index]);
+                      },
+                      childCount: devices.length,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _summaryCard(String title, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: color,
             ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }

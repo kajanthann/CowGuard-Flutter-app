@@ -1,98 +1,167 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/cow.dart';
-import '../services/firebase_service.dart';
-import '../widgets/cow_card.dart';
+import '../providers/app_provider.dart';
 import '../utils/constants.dart';
+import '../widgets/cow_card.dart';
+import '../widgets/cow_map_dialog.dart';
+import '../widgets/add_cow_dialog.dart';
 
-class CowsScreen extends StatefulWidget {
+class CowsScreen extends StatelessWidget {
   const CowsScreen({super.key});
 
-  @override
-  State<CowsScreen> createState() => _CowsScreenState();
-}
-
-class _CowsScreenState extends State<CowsScreen> {
-  final _service = FirebaseService();
-  List<Cow> _cows = [];
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
+  void _showMapModal(BuildContext context, Cow cow) {
+    showDialog(
+      context: context,
+      builder: (_) => CowMapDialog(cow: cow),
+    );
   }
 
-  Future<void> _load() async {
-    final cows = await _service.fetchCows();
-    if (!mounted) return;
-    setState(() {
-      _cows = cows;
-      _loading = false;
-    });
+  void _confirmDelete(BuildContext context, Cow cow) {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Delete Cow'),
+        content: Text('Are you sure you want to delete ${cow.name} (${cow.cowId})?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              Provider.of<AppProvider>(context, listen: false).deleteCow(cow.cowId);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('${cow.name} deleted')),
+              );
+            },
+            child: const Text('Delete', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openAddCowDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (_) => const AddCowDialog(),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_cows.isEmpty) {
-      return const Center(child: Text('No cows registered yet'));
-    }
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        itemCount: _cows.length,
-        itemBuilder: (context, i) {
-          final cow = _cows[i];
-          return CowCard(
-            cow: cow,
-            onTap: () => _showCowDetail(context, cow),
+    return Consumer<AppProvider>(
+      builder: (context, provider, child) {
+        if (provider.isLoading && provider.cows.isEmpty) {
+          return const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
           );
-        },
-      ),
-    );
-  }
+        }
 
-  void _showCowDetail(BuildContext context, Cow cow) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(cow.name,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
-            Text(cow.tagNumber, style: const TextStyle(color: AppColors.textLight)),
-            const Divider(height: 24),
-            _detailRow('Battery', '${cow.batteryLevel.toInt()}%'),
-            _detailRow('Signal', '${cow.signalStrength}%'),
-            _detailRow('Status', cow.isInsideGeofence ? 'Inside boundary' : 'Outside boundary'),
-            _detailRow('Movement', cow.isMoving ? 'Moving' : 'Idle'),
-            _detailRow('Location', '${cow.latitude.toStringAsFixed(5)}, ${cow.longitude.toStringAsFixed(5)}'),
-          ],
-        ),
-      ),
-    );
-  }
+        final cows = provider.enrichedCows;
 
-  Widget _detailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: const TextStyle(color: AppColors.textLight)),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
-        ],
-      ),
+        return RefreshIndicator(
+          color: AppColors.primary,
+          onRefresh: () => provider.fetchData(),
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              /// Header matching Cows.jsx
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Text(
+                                'Cows ',
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              Text(
+                                '(${cows.length})',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Text(
+                            'Manage livestock tracking',
+                            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                          ),
+                        ],
+                      ),
+                      ElevatedButton.icon(
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Add Cow'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                        onPressed: () => _openAddCowDialog(context),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              /// Empty State or Cow List
+              if (cows.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text('🐄', style: TextStyle(fontSize: 48)),
+                        SizedBox(height: 12),
+                        Text(
+                          'No cows registered yet',
+                          style: TextStyle(fontSize: 15, color: AppColors.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.only(bottom: 20),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final cow = cows[index];
+                        return CowCard(
+                          cow: cow,
+                          onMapTap: () => _showMapModal(context, cow),
+                          onDeleteTap: () => _confirmDelete(context, cow),
+                        );
+                      },
+                      childCount: cows.length,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

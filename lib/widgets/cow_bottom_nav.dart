@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-
 import '../utils/constants.dart';
 
 class CowBottomNav extends StatelessWidget {
@@ -13,47 +12,48 @@ class CowBottomNav extends StatelessWidget {
     required this.onTap,
   });
 
-  final List<_BottomNavItem> items = const [
-    _BottomNavItem(
-      icon: Icons.location_on_outlined,
-      activeIcon: Icons.location_on,
-      label: "Map",
-    ),
-    _BottomNavItem(
-      icon: FontAwesomeIcons.cow,
-      activeIcon: FontAwesomeIcons.cow,
-      label: "Cows",
-    ),
-    _BottomNavItem(
-      icon: Icons.sensors_outlined,
-      activeIcon: Icons.sensors,
-      label: "Devices",
-    ),
-    _BottomNavItem(
-      icon: Icons.notifications_none,
-      activeIcon: Icons.notifications,
-      label: "Alerts",
-    ),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final List<NavItemData> items = [
+      NavItemData(
+        icon: Icons.map_outlined,
+        activeIcon: Icons.map,
+        label: 'Map',
+      ),
+      NavItemData(
+        icon: FontAwesomeIcons.cow,
+        activeIcon: FontAwesomeIcons.cow,
+        label: 'Cows',
+        isFontAwesome: true,
+      ),
+      NavItemData(
+        icon: Icons.sensors_outlined,
+        activeIcon: Icons.sensors,
+        label: 'Devices',
+      ),
+      NavItemData(
+        icon: Icons.notifications_none_rounded,
+        activeIcon: Icons.notifications_rounded,
+        label: 'Alerts',
+      ),
+    ];
+
     return Container(
-      height: 70,
+      height: 64,
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.95),
-        border: Border(
+        color: Colors.white.withValues(alpha: 0.96),
+        border: const Border(
           top: BorderSide(
-            color: Colors.grey.shade200,
+            color: AppColors.border,
             width: 1,
           ),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 8,
             offset: const Offset(0, -2),
-          )
+          ),
         ],
       ),
       child: Row(
@@ -61,30 +61,26 @@ class CowBottomNav extends StatelessWidget {
           items.length,
           (index) {
             final item = items[index];
-
             final bool isActive = currentIndex == index;
 
             return Expanded(
               child: InkWell(
                 splashColor: Colors.transparent,
                 highlightColor: Colors.transparent,
-                onTap: () {
-                  onTap(index);
-                },
+                onTap: () => onTap(index),
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    /// Active top indicator
-                    AnimatedPositioned(
-                      duration: const Duration(milliseconds: 300),
+                    /// Top active indicator bar
+                    Positioned(
                       top: 0,
                       child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        width: isActive ? 50 : 0,
+                        duration: const Duration(milliseconds: 250),
+                        width: isActive ? 46 : 0,
                         height: 3,
                         decoration: BoxDecoration(
                           color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(4),
                         ),
                       ),
                     ),
@@ -92,50 +88,51 @@ class CowBottomNav extends StatelessWidget {
                     Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        /// Icon background
+                        /// Active icon background pill
                         AnimatedContainer(
-                          duration: const Duration(milliseconds: 300),
+                          duration: const Duration(milliseconds: 250),
                           padding: EdgeInsets.symmetric(
-                            horizontal: isActive ? 14 : 12,
-                            vertical: isActive ? 7 : 5,
+                            horizontal: isActive ? 12 : 8,
+                            vertical: isActive ? 5 : 3,
                           ),
                           decoration: BoxDecoration(
                             color: isActive
-                                ? AppColors.primary.withOpacity(0.15)
+                                ? AppColors.primaryTint
                                 : Colors.transparent,
                             borderRadius: const BorderRadius.only(
-                              bottomLeft: Radius.circular(22),
-                              bottomRight: Radius.circular(22),
+                              bottomLeft: Radius.circular(16),
+                              bottomRight: Radius.circular(16),
                             ),
                           ),
-                          child: item.icon is IconData
-                              ? Icon(
+                          child: item.isFontAwesome
+                              ? FaIcon(
                                   isActive ? item.activeIcon : item.icon,
-                                  size: 22,
+                                  size: isActive ? 18 : 17,
                                   color: isActive
                                       ? AppColors.primary
-                                      : AppColors.textLight,
+                                      : AppColors.textMuted,
                                 )
-                              : FaIcon(
+                              : Icon(
                                   isActive ? item.activeIcon : item.icon,
-                                  size: 22,
+                                  size: isActive ? 21 : 20,
                                   color: isActive
                                       ? AppColors.primary
-                                      : AppColors.textLight,
+                                      : AppColors.textMuted,
                                 ),
                         ),
 
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2),
 
-                        /// Label
+                        /// Tab Label
                         Text(
                           item.label,
                           style: TextStyle(
                             fontSize: 10,
-                            fontWeight: FontWeight.w500,
+                            fontWeight:
+                                isActive ? FontWeight.w600 : FontWeight.w500,
                             color: isActive
                                 ? AppColors.primary
-                                : AppColors.textLight,
+                                : AppColors.textMuted,
                           ),
                         ),
                       ],
@@ -151,16 +148,16 @@ class CowBottomNav extends StatelessWidget {
   }
 }
 
-class _BottomNavItem {
+class NavItemData {
   final IconData icon;
-
   final IconData activeIcon;
-
   final String label;
+  final bool isFontAwesome;
 
-  const _BottomNavItem({
+  NavItemData({
     required this.icon,
     required this.activeIcon,
     required this.label,
+    this.isFontAwesome = false,
   });
 }

@@ -1,129 +1,172 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 import '../models/cow.dart';
-import '../models/device.dart';
-import '../models/alert.dart';
+import '../utils/constants.dart';
 
-/// Placeholder data service.
-///
-/// Right now this returns mock data so the UI is runnable immediately.
-/// Swap the method bodies for either:
-///   1) Firebase Realtime Database streams (firebase_database package), or
-///   2) HTTP calls to your Node.js REST endpoints (see ApiConfig).
-///
-/// Keeping this as a single class means screens don't care which one you pick.
 class FirebaseService {
-  // ---- COWS ----
-  Stream<List<Cow>> cowsStream() async* {
-    // TODO: replace with real-time listener, e.g.:
-    // FirebaseDatabase.instance.ref('cows').onValue.map((event) => ...);
-    while (true) {
-      yield _mockCows();
-      await Future.delayed(const Duration(seconds: 5));
+  final http.Client _client = http.Client();
+
+  /// Default demo dummy cows matching React AppContext.jsx
+  static List<Cow> getDummyCows({List<LatLng>? boundary}) {
+    final int now = DateTime.now().millisecondsSinceEpoch;
+    final activeBoundary = boundary ?? AppConstants.initialBoundary;
+
+    final dummyList = [
+      {
+        'cowId': 'COW02',
+        'name': 'Mala',
+        'breed': 'Jersey',
+        'deviceId': 'COW02',
+        'latitude': 6.8525,
+        'longitude': 79.9035,
+        'altitude': 20.4,
+        'speed': 0.4,
+        'satellites': 8,
+        'hdop': 0.9,
+        'rssi': -35,
+        'snr': 10,
+        'packetID': 500,
+        'battery': 85,
+        'date': 'Demo Data',
+        'time': 'Live Demo',
+        'receivedAt': now,
+        'isDummy': true,
+      },
+      {
+        'cowId': 'COW03',
+        'name': 'Nila',
+        'breed': 'Holstein',
+        'deviceId': 'COW03',
+        'latitude': 6.853,
+        'longitude': 79.9048,
+        'altitude': 21.1,
+        'speed': 0.2,
+        'satellites': 7,
+        'hdop': 1.1,
+        'rssi': -40,
+        'snr': 9,
+        'packetID': 600,
+        'battery': 65,
+        'date': 'Demo Data',
+        'time': 'Live Demo',
+        'receivedAt': now - 60000,
+        'isDummy': true,
+      },
+      {
+        'cowId': 'COW04',
+        'name': 'Ganga',
+        'breed': 'Brown Swiss',
+        'deviceId': 'COW04',
+        'latitude': 6.854,
+        'longitude': 79.9039,
+        'altitude': 19.8,
+        'speed': 0.0,
+        'satellites': 6,
+        'hdop': 1.2,
+        'rssi': -45,
+        'snr': 8,
+        'packetID': 700,
+        'battery': 45,
+        'date': 'Demo Data',
+        'time': 'Live Demo',
+        'receivedAt': now - 180000,
+        'isDummy': true,
+      },
+      {
+        'cowId': 'COW05',
+        'name': 'Kamala',
+        'breed': 'Sahiwal',
+        'deviceId': 'COW05',
+        'latitude': 6.8565,
+        'longitude': 79.9085,
+        'altitude': 23.2,
+        'speed': 1.5,
+        'satellites': 5,
+        'hdop': 1.8,
+        'rssi': -60,
+        'snr': 5,
+        'packetID': 800,
+        'battery': 15,
+        'date': 'Demo Data',
+        'time': 'Live Demo',
+        'receivedAt': now,
+        'isDummy': true,
+      },
+    ];
+
+    return dummyList
+        .map((data) => Cow.fromFirebase(data['cowId'] as String, data, boundary: activeBoundary))
+        .toList();
+  }
+
+  /// Fetches live cows from Firebase Realtime Database
+  Future<List<Cow>> fetchCows({bool enableDummyData = true, List<LatLng>? boundary}) async {
+    final activeBoundary = boundary ?? AppConstants.initialBoundary;
+    final List<Cow> firebaseCows = [];
+
+    try {
+      final response = await _client
+          .get(Uri.parse(FirebaseConfig.cowsEndpoint))
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200 && response.body.isNotEmpty && response.body != 'null') {
+        final dynamic decoded = jsonDecode(response.body);
+
+        if (decoded is Map<String, dynamic>) {
+          decoded.forEach((cowId, cowData) {
+            if (cowData is Map<String, dynamic>) {
+              firebaseCows.add(
+                Cow.fromFirebase(cowId, cowData, boundary: activeBoundary),
+              );
+            }
+          });
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('Error reading Firebase RTDB cows: $e');
+      }
+    }
+
+    if (enableDummyData) {
+      final dummyCows = getDummyCows(boundary: activeBoundary);
+      return [...firebaseCows, ...dummyCows];
+    }
+
+    return firebaseCows;
+  }
+
+  /// Adds or updates a cow in Firebase Realtime Database
+  Future<bool> addCow(Cow cow) async {
+    try {
+      final response = await _client.put(
+        Uri.parse(FirebaseConfig.cowDetailEndpoint(cow.cowId)),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(cow.toJson()),
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      if (kDebugMode) {
+        print('Error writing cow to Firebase: $e');
+      }
+      return false;
     }
   }
 
-  Future<List<Cow>> fetchCows() async => _mockCows();
-
-  List<Cow> _mockCows() {
-    return [
-      Cow(
-        id: 'cow1',
-        name: 'Bella',
-        tagNumber: 'TAG-001',
-        latitude: 6.9271,
-        longitude: 79.8612,
-        batteryLevel: 82,
-        signalStrength: 76,
-        isInsideGeofence: true,
-        isMoving: true,
-        lastUpdated: DateTime.now(),
-      ),
-      Cow(
-        id: 'cow2',
-        name: 'Daisy',
-        tagNumber: 'TAG-002',
-        latitude: 6.9285,
-        longitude: 79.8625,
-        batteryLevel: 18,
-        signalStrength: 45,
-        isInsideGeofence: false,
-        isMoving: false,
-        lastUpdated: DateTime.now(),
-      ),
-      Cow(
-        id: 'cow3',
-        name: 'Moo',
-        tagNumber: 'TAG-003',
-        latitude: 6.9260,
-        longitude: 79.8600,
-        batteryLevel: 64,
-        signalStrength: 88,
-        isInsideGeofence: true,
-        isMoving: false,
-        lastUpdated: DateTime.now(),
-      ),
-    ];
-  }
-
-  // ---- DEVICES ----
-  Future<List<Device>> fetchDevices() async {
-    return [
-      Device(
-        id: 'dev1',
-        cowId: 'cow1',
-        deviceCode: 'ESP32-A1B2',
-        status: DeviceStatus.online,
-        batteryLevel: 82,
-        lastSeen: DateTime.now(),
-      ),
-      Device(
-        id: 'dev2',
-        cowId: 'cow2',
-        deviceCode: 'ESP32-C3D4',
-        status: DeviceStatus.lowBattery,
-        batteryLevel: 18,
-        lastSeen: DateTime.now().subtract(const Duration(minutes: 12)),
-      ),
-      Device(
-        id: 'dev3',
-        cowId: 'cow3',
-        deviceCode: 'ESP32-E5F6',
-        status: DeviceStatus.offline,
-        batteryLevel: 64,
-        lastSeen: DateTime.now().subtract(const Duration(hours: 2)),
-      ),
-    ];
-  }
-
-  // ---- ALERTS ----
-  Future<List<AlertItem>> fetchAlerts() async {
-    return [
-      AlertItem(
-        id: 'a1',
-        cowId: 'cow2',
-        cowName: 'Daisy',
-        type: AlertType.boundaryViolation,
-        severity: AlertSeverity.critical,
-        message: 'Daisy has left the geofenced boundary',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 4)),
-      ),
-      AlertItem(
-        id: 'a2',
-        cowId: 'cow2',
-        cowName: 'Daisy',
-        type: AlertType.lowBattery,
-        severity: AlertSeverity.warning,
-        message: 'Device battery at 18%',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 10)),
-      ),
-      AlertItem(
-        id: 'a3',
-        cowId: 'cow3',
-        cowName: 'Moo',
-        type: AlertType.noMovement,
-        severity: AlertSeverity.info,
-        message: 'No movement detected for 30 minutes',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 35)),
-      ),
-    ];
+  /// Deletes a cow from Firebase Realtime Database
+  Future<bool> deleteCow(String cowId) async {
+    try {
+      final response = await _client.delete(
+        Uri.parse(FirebaseConfig.cowDetailEndpoint(cowId)),
+      );
+      return response.statusCode == 200 || response.statusCode == 204;
+    } catch (e) {
+      if (kDebugMode) {
+        print('Error deleting cow from Firebase: $e');
+      }
+      return false;
+    }
   }
 }

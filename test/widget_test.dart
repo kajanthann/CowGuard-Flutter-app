@@ -1,30 +1,35 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:app/main.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:cowguard_app/main.dart';
+import 'package:cowguard_app/utils/constants.dart';
+import 'package:cowguard_app/utils/geo_utils.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('GeoUtils Unit Tests', () {
+    test('Ray casting correctly identifies points inside and outside boundary', () {
+      const boundary = AppConstants.initialBoundary;
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+      // Inside point near center of boundary
+      const insidePoint = LatLng(6.8530, 79.9035);
+      expect(GeoUtils.isInsideBoundary(insidePoint, boundary), isTrue);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+      // Outside point far away
+      const outsidePoint = LatLng(6.9271, 79.8612);
+      expect(GeoUtils.isInsideBoundary(outsidePoint, boundary), isFalse);
+    });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    test('Shoelace area calculation returns positive area in m² and acres', () {
+      const boundary = AppConstants.initialBoundary;
+      final double areaM2 = GeoUtils.polygonAreaM2(boundary);
+      final double acres = GeoUtils.polygonAreaAcres(areaM2);
+
+      expect(areaM2, greaterThan(1000));
+      expect(acres, greaterThan(0.1));
+    });
+  });
+
+  testWidgets('CowGuardApp smoke test', (WidgetTester tester) async {
+    await tester.pumpWidget(const CowGuardApp());
+    expect(find.byType(CowGuardApp), findsOneWidget);
   });
 }

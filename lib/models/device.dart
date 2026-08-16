@@ -1,54 +1,57 @@
-enum DeviceStatus { online, offline, lowBattery }
+import 'cow.dart';
 
-class Device {
+class DeviceItem {
   final String id;
+  final String deviceId;
   final String cowId;
-  final String deviceCode;   // e.g. ESP32 MAC or LoRa node ID
-  final DeviceStatus status;
-  final double batteryLevel;
-  final DateTime lastSeen;
+  final String cowName;
+  final int battery;
+  final bool gps;
+  final bool lora;
+  final String rssi;
+  final String snr;
+  final String date;
+  final String time;
+  final String lastSeen;
+  final bool isDummy;
+  final String status;
 
-  Device({
+  const DeviceItem({
     required this.id,
+    required this.deviceId,
     required this.cowId,
-    required this.deviceCode,
-    required this.status,
-    required this.batteryLevel,
+    required this.cowName,
+    required this.battery,
+    required this.gps,
+    required this.lora,
+    required this.rssi,
+    required this.snr,
+    required this.date,
+    required this.time,
     required this.lastSeen,
+    required this.isDummy,
+    required this.status,
   });
 
-  factory Device.fromJson(Map<String, dynamic> json) {
-    return Device(
-      id: json['id']?.toString() ?? '',
-      cowId: json['cowId']?.toString() ?? '',
-      deviceCode: json['deviceCode'] ?? '-',
-      status: _statusFromString(json['status']),
-      batteryLevel: (json['batteryLevel'] ?? 0).toDouble(),
-      lastSeen: json['lastSeen'] != null
-          ? DateTime.parse(json['lastSeen'])
-          : DateTime.now(),
+  factory DeviceItem.fromCow(Cow cow) {
+    final bool isOnline = cow.status == 'Online';
+    final bool hasGps = isOnline && cow.lat != 0 && cow.lng != 0 && cow.satellites > 0;
+
+    return DeviceItem(
+      id: cow.id,
+      deviceId: cow.deviceId.isNotEmpty ? cow.deviceId : cow.cowId,
+      cowId: cow.cowId,
+      cowName: cow.name,
+      battery: cow.battery,
+      gps: hasGps,
+      lora: isOnline,
+      rssi: cow.rssi,
+      snr: cow.snr,
+      date: cow.date,
+      time: cow.time,
+      lastSeen: cow.lastSeenText,
+      isDummy: cow.isDummy,
+      status: cow.status,
     );
-  }
-
-  static DeviceStatus _statusFromString(String? s) {
-    switch (s) {
-      case 'online':
-        return DeviceStatus.online;
-      case 'lowBattery':
-        return DeviceStatus.lowBattery;
-      default:
-        return DeviceStatus.offline;
-    }
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'cowId': cowId,
-      'deviceCode': deviceCode,
-      'status': status.name,
-      'batteryLevel': batteryLevel,
-      'lastSeen': lastSeen.toIso8601String(),
-    };
   }
 }
